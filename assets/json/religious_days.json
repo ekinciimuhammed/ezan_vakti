@@ -1,0 +1,67 @@
+[
+    {
+        "id": 1,
+        "name": "Üç Aylar'ın Başlangıcı",
+        "date": "2025-12-21"
+    },
+    {
+        "id": 2,
+        "name": "Regaip Kandili",
+        "date": "2025-12-25"
+    },
+    {
+        "id": 3,
+        "name": "Miraç Kandili",
+        "date": "2026-01-15"
+    },
+    {
+        "id": 4,
+        "name": "Berat Kandili",
+        "date": "2026-02-02"
+    },
+    {
+        "id": 5,
+        "name": "Ramazan Başlangıcı",
+        "date": "2026-02-19"
+    },
+    {
+        "id": 6,
+        "name": "Kadir Gecesi",
+        "date": "2026-03-16"
+    },
+    {
+        "id": 7,
+        "name": "Ramazan Bayramı (1. Gün)",
+        "date": "2026-03-20"
+    },
+    {
+        "id": 8,
+        "name": "Kurban Bayramı (1. Gün)",
+        "date": "2026-05-27"
+    },
+    {
+        "id": 9,
+        "name": "Hicri Yılbaşı",
+        "date": "2026-06-16"
+    },
+    {
+        "id": 10,
+        "name": "Aşure Günü",
+        "date": "2026-06-25"
+    },
+    {
+        "id": 11,
+        "name": "Mevlid Kandili",
+        "date": "2026-08-24"
+    },
+    {
+        "id": 12,
+        "name": "Üç Aylar'ın Başlangıcı (2026-27)",
+        "date": "2026-12-10"
+    },
+    {
+        "id": 13,
+        "name": "Regaip Kandili",
+        "date": "2026-12-10"
+    }
+]
