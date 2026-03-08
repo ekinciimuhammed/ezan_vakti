@@ -45,4 +45,9 @@ class DataService {
     
     return surahs;
   }
+
+  static Future<List<dynamic>> loadCities() async {
+    final String response = await rootBundle.loadString('assets/json/turkiye_iller_ilceler.json');
+    return json.decode(response);
+  }
 }

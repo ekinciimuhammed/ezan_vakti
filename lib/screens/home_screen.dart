@@ -12,11 +12,11 @@ import '../services/data_service.dart';
 import '../models/quran.dart';
 import 'package:adhan/adhan.dart'; // For Prayer enum
 import 'dart:math' as math;
+import 'package:path/path.dart' as p;
 
 import 'quran_screen.dart';
 import 'esmaul_husna_screen.dart';
 import 'religious_days_screen.dart';
-import 'nearby_mosques_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -108,13 +108,23 @@ class _HomeScreenState extends State<HomeScreen> {
         double lng = prefs['longitude'];
         String cityName = prefs['cityName'] ?? 'Bilinmeyen Şehir';
 
-        setState(() {
-          _locationDisplay = cityName;
-          _prayerService = PrayerService(lat, lng);
-          _isLoading = false;
-        });
-        _startCountdownTimer();
-        _scheduleNotificationsIfEnabled();
+        if (mounted) {
+          setState(() {
+            _locationDisplay = cityName;
+            _prayerService = PrayerService(lat, lng);
+            _isLoading = false;
+          });
+          _startCountdownTimer();
+          _scheduleNotificationsIfEnabled();
+        }
+
+        // Eğer konum hiç seçilmemişse veya GPS/Manuel veri yoksa (varsayılan değerler geliyorsa) 
+        // kullanıcıyı konum seçmeye yönlendir
+        if (cityName == 'Bilinmeyen Şehir' || (lat == 0.0 && lng == 0.0 && !useGps)) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) _showLocationDialog();
+          });
+        }
       }
     } catch (e) {
       if (mounted) {
@@ -128,21 +138,17 @@ class _HomeScreenState extends State<HomeScreen> {
 
   void _scheduleNotificationsIfEnabled() {
     if (_notificationsEnabled && _prayerService != null) {
-      // Get all prayer times for today
-      final times = {
-        Prayer.fajr: _prayerService!.prayerTimes.fajr,
-        Prayer.sunrise: _prayerService!.prayerTimes.sunrise,
-        Prayer.dhuhr: _prayerService!.prayerTimes.dhuhr,
-        Prayer.asr: _prayerService!.prayerTimes.asr,
-        Prayer.maghrib: _prayerService!.prayerTimes.maghrib,
-        Prayer.isha: _prayerService!.prayerTimes.isha,
-      };
-      NotificationService().schedulePrayerNotifications(times);
+      final todayTimes = _prayerService!.getTodayTimes();
+      final tomorrowTimes = _prayerService!.getTomorrowTimes();
+      NotificationService().schedulePrayerNotifications(todayTimes, tomorrowTimes);
     }
   }
 
   void _showNotificationSettings() async {
+    await NotificationService().requestPermissions();
     int currentWarningMinutes = await NotificationService().getWarningMinutes();
+    NotificationSoundType currentSoundType = await NotificationService().getSoundType();
+    String? customSoundPath = await NotificationService().getCustomSoundPath();
     bool currentValue = _notificationsEnabled;
     final TextEditingController minutesController = TextEditingController(text: currentWarningMinutes.toString());
 
@@ -192,6 +198,79 @@ class _HomeScreenState extends State<HomeScreen> {
                       }
                     },
                   ),
+                  const SizedBox(height: 16),
+                  const Text('Bildirim Sesi', 
+                      style: TextStyle(fontWeight: FontWeight.bold)),
+                  const SizedBox(height: 8),
+                  DropdownButtonFormField<NotificationSoundType>(
+                    value: currentSoundType,
+                    decoration: const InputDecoration(
+                      border: OutlineInputBorder(),
+                      contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    ),
+                    items: const [
+                      DropdownMenuItem(
+                        value: NotificationSoundType.defaultSound,
+                        child: Text('Varsayılan'),
+                      ),
+                      DropdownMenuItem(
+                        value: NotificationSoundType.ezan,
+                        child: Text('Ezan Sesi'),
+                      ),
+                      DropdownMenuItem(
+                        value: NotificationSoundType.custom,
+                        child: Text('Özel Ses Seç...'),
+                      ),
+                    ],
+                    onChanged: (val) async {
+                      if (val == NotificationSoundType.custom) {
+                        await NotificationService().pickCustomSound();
+                        final newPath = await NotificationService().getCustomSoundPath();
+                        final newType = await NotificationService().getSoundType();
+                        setDialogState(() {
+                          currentSoundType = newType;
+                          customSoundPath = newPath;
+                        });
+                      } else if (val != null) {
+                        await NotificationService().setSoundType(val);
+                        setDialogState(() {
+                          currentSoundType = val;
+                        });
+                      }
+                    },
+                  ),
+                  if (currentSoundType == NotificationSoundType.custom && customSoundPath != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8.0),
+                      child: Text(
+                        'Seçili: ${p.basename(customSoundPath!)}',
+                        style: TextStyle(
+                          fontSize: 12, 
+                          color: Theme.of(context).colorScheme.primary,
+                          fontStyle: FontStyle.italic,
+                        ),
+                      ),
+                    ),
+                  const SizedBox(height: 16),
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton.icon(
+                      icon: const Icon(Icons.volume_up),
+                      label: const Text('Test Bildirimi Gönder'),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Theme.of(context).colorScheme.secondaryContainer,
+                        foregroundColor: Theme.of(context).colorScheme.onSecondaryContainer,
+                      ),
+                      onPressed: () async {
+                        await NotificationService().showTestNotification();
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(content: Text('Test bildirimi şimdi gelecek.')),
+                          );
+                        }
+                      },
+                    ),
+                  ),
                 ],
               ),
               actions: [
@@ -210,15 +289,16 @@ class _HomeScreenState extends State<HomeScreen> {
                     });
                     
                     if (_prayerService != null) {
-                      final times = {
-                        Prayer.fajr: _prayerService!.prayerTimes.fajr,
-                        Prayer.sunrise: _prayerService!.prayerTimes.sunrise,
-                        Prayer.dhuhr: _prayerService!.prayerTimes.dhuhr,
-                        Prayer.asr: _prayerService!.prayerTimes.asr,
-                        Prayer.maghrib: _prayerService!.prayerTimes.maghrib,
-                        Prayer.isha: _prayerService!.prayerTimes.isha,
-                      };
-                      await NotificationService().toggleNotifications(currentValue, times);
+                      final todayTimes = _prayerService!.getTodayTimes();
+                      final tomorrowTimes = _prayerService!.getTomorrowTimes();
+                      
+                      // Update notifications enabled state and schedule
+                      await NotificationService().toggleNotifications(currentValue, todayTimes);
+                      // Since toggleNotifications currently only takes one map, 
+                      // and we want today+tomorrow, let's call schedule directly if enabled
+                      if (currentValue) {
+                        await NotificationService().schedulePrayerNotifications(todayTimes, tomorrowTimes);
+                      }
                     }
                     
                     if (mounted) {
@@ -282,72 +362,120 @@ class _HomeScreenState extends State<HomeScreen> {
     return "${twoDigits(duration.inHours)}:$twoDigitMinutes:$twoDigitSeconds";
   }
 
-  void _showLocationDialog() {
-    final TextEditingController cityController = TextEditingController();
-    
+  void _showLocationDialog() async {
+    List<dynamic> allCities = await DataService.loadCities();
+    List<dynamic> filteredCities = List.from(allCities);
+    String? selectedCity;
+    String? selectedDistrict;
+
+    if (!mounted) return;
+
     showDialog(
       context: context,
       builder: (context) {
-        return AlertDialog(
-          title: const Text('Bölge Seçimi'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ListTile(
-                leading: const Icon(Icons.gps_fixed),
-                title: const Text('Mevcut Konumu Kullan (GPS)'),
-                onTap: () async {
-                  Navigator.pop(context);
-                  setState(() { _isLoading = true; _errorMessage = ''; });
-                  await PreferenceService.saveLocationPreference(useGps: true);
-                  _initializeData();
-                },
-              ),
-              const Divider(),
-              const Text('Veya Şehir Ara', style: TextStyle(fontWeight: FontWeight.bold)),
-              const SizedBox(height: 8),
-              TextField(
-                controller: cityController,
-                decoration: const InputDecoration(
-                  hintText: 'Örn: İstanbul, Ankara, Berlin',
-                  border: OutlineInputBorder(),
-                  prefixIcon: Icon(Icons.search),
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            return AlertDialog(
+              title: Text(selectedCity == null ? 'Şehir Seçin' : '$selectedCity - İlçe Seçin'),
+              content: SizedBox(
+                width: double.maxFinite,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (selectedCity == null) ...[
+                      ListTile(
+                        leading: const Icon(Icons.gps_fixed),
+                        title: const Text('Mevcut Konumu Kullan (GPS)'),
+                        onTap: () async {
+                          Navigator.pop(context);
+                          setState(() { _isLoading = true; _errorMessage = ''; });
+                          await PreferenceService.saveLocationPreference(useGps: true);
+                          _initializeData();
+                        },
+                      ),
+                      const Divider(),
+                      TextField(
+                        decoration: const InputDecoration(
+                          hintText: 'Şehir Ara...',
+                          prefixIcon: Icon(Icons.search),
+                        ),
+                        onChanged: (value) {
+                          setDialogState(() {
+                            filteredCities = allCities
+                                .where((c) => c['name'].toString().toLowerCase().contains(value.toLowerCase()))
+                                .toList();
+                          });
+                        },
+                      ),
+                      const SizedBox(height: 10),
+                      Flexible(
+                        child: ListView.builder(
+                          shrinkWrap: true,
+                          itemCount: filteredCities.length,
+                          itemBuilder: (context, index) {
+                            return ListTile(
+                              title: Text(filteredCities[index]['name']),
+                              onTap: () {
+                                setDialogState(() {
+                                  selectedCity = filteredCities[index]['name'];
+                                });
+                              },
+                            );
+                          },
+                        ),
+                      ),
+                    ] else ...[
+                      Flexible(
+                        child: ListView.builder(
+                          shrinkWrap: true,
+                          itemCount: (allCities.firstWhere((c) => c['name'] == selectedCity)['districts'] as List).length,
+                          itemBuilder: (context, index) {
+                            final district = (allCities.firstWhere((c) => c['name'] == selectedCity)['districts'] as List)[index];
+                            return ListTile(
+                              title: Text(district),
+                              onTap: () async {
+                                selectedDistrict = district;
+                                Navigator.pop(context);
+                                setState(() { _isLoading = true; _errorMessage = ''; });
+                                
+                                String searchQuery = "$selectedDistrict, $selectedCity, Turkey";
+                                final loc = await LocationService.getCoordinatesFromCity(searchQuery);
+                                
+                                if (loc != null) {
+                                  await PreferenceService.saveLocationPreference(
+                                    useGps: false,
+                                    latitude: loc.latitude,
+                                    longitude: loc.longitude,
+                                    cityName: "$selectedCity / $selectedDistrict",
+                                  );
+                                  _initializeData();
+                                } else {
+                                  setState(() {
+                                    _isLoading = false;
+                                    _errorMessage = 'Konum koordinatları alınamadı.';
+                                  });
+                                }
+                              },
+                            );
+                          },
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: () => setDialogState(() => selectedCity = null),
+                        child: const Text('Geri Dön'),
+                      ),
+                    ],
+                  ],
                 ),
               ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Vazgeç'),
-            ),
-            ElevatedButton(
-              onPressed: () async {
-                String city = cityController.text.trim();
-                if (city.isNotEmpty) {
-                  Navigator.pop(context);
-                  setState(() { _isLoading = true; _errorMessage = ''; });
-                  
-                  final loc = await LocationService.getCoordinatesFromCity(city);
-                  if (loc != null) {
-                    await PreferenceService.saveLocationPreference(
-                      useGps: false,
-                      latitude: loc.latitude,
-                      longitude: loc.longitude,
-                      cityName: city.toUpperCase(),
-                    );
-                    _initializeData();
-                  } else {
-                    setState(() {
-                      _isLoading = false;
-                      _errorMessage = 'Şehir bulunamadı, lütfen geçerli bir şehir adı girin.';
-                    });
-                  }
-                }
-              },
-              child: const Text('Ara'),
-            ),
-          ],
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('Vazgeç'),
+                ),
+              ],
+            );
+          }
         );
       },
     );
@@ -507,14 +635,6 @@ class _HomeScreenState extends State<HomeScreen> {
                 Navigator.push(context, MaterialPageRoute(builder: (_) => const ReligiousDaysScreen()));
               },
             ),
-            ListTile(
-              leading: const Icon(Icons.map),
-              title: const Text('Yakındaki Camiler'),
-              onTap: () {
-                Navigator.pop(context);
-                Navigator.push(context, MaterialPageRoute(builder: (_) => const NearbyMosquesScreen()));
-              },
-            ),
           ],
         ),
       ),
@@ -582,29 +702,32 @@ class _HomeScreenState extends State<HomeScreen> {
         children: [
         const SizedBox(height: 10),
         // Header Section
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-          decoration: BoxDecoration(
-            color: Colors.black.withValues(alpha: 0.2),
-            borderRadius: BorderRadius.circular(20),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                _useGps ? Icons.gps_fixed : Icons.location_on, 
-                color: Colors.white70, 
-                size: 16
-              ),
-              const SizedBox(width: 8),
-              Text(
-                _locationDisplay,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.w500,
+        GestureDetector(
+          onTap: _showLocationDialog,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            decoration: BoxDecoration(
+              color: Colors.black.withValues(alpha: 0.2),
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  _useGps ? Icons.gps_fixed : Icons.location_on, 
+                  color: Colors.white70, 
+                  size: 16
                 ),
-              ),
-            ],
+                const SizedBox(width: 8),
+                Text(
+                  _locationDisplay,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
         const SizedBox(height: 8),

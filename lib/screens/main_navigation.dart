@@ -4,7 +4,6 @@ import 'monthly_schedule_screen.dart';
 import 'missed_prayers_screen.dart';
 import 'compass_screen.dart';
 import 'zikirmatik_screen.dart';
-import 'nearby_mosques_screen.dart';
 
 class MainNavigation extends StatefulWidget {
   const MainNavigation({super.key});
@@ -22,7 +21,6 @@ class _MainNavigationState extends State<MainNavigation> {
     const MissedPrayersScreen(),
     const CompassScreen(),
     const ZikirmatikScreen(),
-    const NearbyMosquesScreen(),
   ];
 
   @override
@@ -61,11 +59,6 @@ class _MainNavigationState extends State<MainNavigation> {
             icon: Icon(Icons.mosque_outlined),
             selectedIcon: Icon(Icons.mosque),
             label: 'Zikirmatik',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.map_outlined),
-            selectedIcon: Icon(Icons.map),
-            label: 'Camiler',
           ),
         ],
       ),

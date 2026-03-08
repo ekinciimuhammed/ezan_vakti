@@ -20,7 +20,7 @@ class PrayerService {
     return DateFormat.Hm().format(time); // HH:mm format
   }
 
-  /// Get all prayer times for today
+  /// Get all prayer times for today (Map of strings for UI)
   Map<String, String> getTodayPrayerTimes() {
     return {
       'İmsak (Fajr)': getFormattedTime(prayerTimes.fajr),
@@ -29,6 +29,32 @@ class PrayerService {
       'İkindi (Asr)': getFormattedTime(prayerTimes.asr),
       'Akşam (Maghrib)': getFormattedTime(prayerTimes.maghrib),
       'Yatsı (Isha)': getFormattedTime(prayerTimes.isha),
+    };
+  }
+
+  /// Get all prayer times for today
+  Map<Prayer, DateTime> getTodayTimes() {
+    return {
+      Prayer.fajr: prayerTimes.fajr,
+      Prayer.sunrise: prayerTimes.sunrise,
+      Prayer.dhuhr: prayerTimes.dhuhr,
+      Prayer.asr: prayerTimes.asr,
+      Prayer.maghrib: prayerTimes.maghrib,
+      Prayer.isha: prayerTimes.isha,
+    };
+  }
+
+  /// Get all prayer times for tomorrow
+  Map<Prayer, DateTime> getTomorrowTimes() {
+    DateTime tomorrow = DateTime.now().add(const Duration(days: 1));
+    PrayerTimes tomorrowTimes = PrayerTimes(coordinates, DateComponents.from(tomorrow), params);
+    return {
+      Prayer.fajr: tomorrowTimes.fajr,
+      Prayer.sunrise: tomorrowTimes.sunrise,
+      Prayer.dhuhr: tomorrowTimes.dhuhr,
+      Prayer.asr: tomorrowTimes.asr,
+      Prayer.maghrib: tomorrowTimes.maghrib,
+      Prayer.isha: tomorrowTimes.isha,
     };
   }
 
